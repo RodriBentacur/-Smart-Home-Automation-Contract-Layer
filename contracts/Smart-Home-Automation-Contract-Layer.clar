@@ -5,6 +5,7 @@
 (define-data-var energy-price-per-unit uint u100)
 (define-data-var next-rule-id uint u1)
 (define-data-var next-proposal-id uint u1)
+(define-data-var next-cluster-id uint u1)
 
 (define-map devices uint {
     owner: principal,
@@ -39,12 +40,27 @@
 
 (define-map proposal-votes {proposal-id: uint, voter: principal} bool)
 
+(define-map device-clusters uint {
+    owner: principal,
+    cluster-name: (string-ascii 50),
+    cluster-type: (string-ascii 30),
+    device-count: uint,
+    total-energy-usage: uint,
+    active: bool
+})
+
+(define-map cluster-devices {cluster-id: uint, device-id: uint} bool)
+(define-map cluster-permissions uint (list 10 principal))
+
 (define-constant ERR-NOT-AUTHORIZED (err u1001))
 (define-constant ERR-DEVICE-NOT-FOUND (err u1002))
 (define-constant ERR-INSUFFICIENT-BALANCE (err u1003))
 (define-constant ERR-PROPOSAL-EXPIRED (err u1004))
 (define-constant ERR-ALREADY-VOTED (err u1005))
 (define-constant ERR-RULE-NOT-FOUND (err u1007))
+(define-constant ERR-CLUSTER-NOT-FOUND (err u1008))
+(define-constant ERR-DEVICE-ALREADY-IN-CLUSTER (err u1009))
+(define-constant ERR-DEVICE-NOT-IN-CLUSTER (err u1010))
 
 (define-public (register-device (device-type (string-ascii 50)) (location (string-ascii 100)))
     (let ((device-id (var-get next-device-id)))
@@ -190,7 +206,94 @@
     )
 )
 
+(define-public (create-device-cluster (cluster-name (string-ascii 50)) (cluster-type (string-ascii 30)))
+    (let ((cluster-id (var-get next-cluster-id)))
+        (map-set device-clusters cluster-id {
+            owner: tx-sender,
+            cluster-name: cluster-name,
+            cluster-type: cluster-type,
+            device-count: u0,
+            total-energy-usage: u0,
+            active: true
+        })
+        (var-set next-cluster-id (+ cluster-id u1))
+        (ok cluster-id)
+    )
+)
 
+(define-public (add-device-to-cluster (cluster-id uint) (device-id uint))
+    (let ((cluster (unwrap! (map-get? device-clusters cluster-id) ERR-CLUSTER-NOT-FOUND))
+          (device (unwrap! (map-get? devices device-id) ERR-DEVICE-NOT-FOUND)))
+        (asserts! (is-eq tx-sender (get owner cluster)) ERR-NOT-AUTHORIZED)
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (asserts! (is-none (map-get? cluster-devices {cluster-id: cluster-id, device-id: device-id})) ERR-DEVICE-ALREADY-IN-CLUSTER)
+        (map-set cluster-devices {cluster-id: cluster-id, device-id: device-id} true)
+        (map-set device-clusters cluster-id (merge cluster {
+            device-count: (+ (get device-count cluster) u1),
+            total-energy-usage: (+ (get total-energy-usage cluster) (get energy-usage device))
+        }))
+        (ok true)
+    )
+)
+
+(define-public (remove-device-from-cluster (cluster-id uint) (device-id uint))
+    (let ((cluster (unwrap! (map-get? device-clusters cluster-id) ERR-CLUSTER-NOT-FOUND))
+          (device (unwrap! (map-get? devices device-id) ERR-DEVICE-NOT-FOUND)))
+        (asserts! (is-eq tx-sender (get owner cluster)) ERR-NOT-AUTHORIZED)
+        (asserts! (is-some (map-get? cluster-devices {cluster-id: cluster-id, device-id: device-id})) ERR-DEVICE-NOT-IN-CLUSTER)
+        (map-delete cluster-devices {cluster-id: cluster-id, device-id: device-id})
+        (map-set device-clusters cluster-id (merge cluster {
+            device-count: (- (get device-count cluster) u1),
+            total-energy-usage: (- (get total-energy-usage cluster) (get energy-usage device))
+        }))
+        (ok true)
+    )
+)
+
+(define-public (toggle-cluster-devices (cluster-id uint))
+    (let ((cluster (unwrap! (map-get? device-clusters cluster-id) ERR-CLUSTER-NOT-FOUND))
+          (current-permissions (default-to (list) (map-get? cluster-permissions cluster-id))))
+        (asserts! (or 
+            (is-eq tx-sender (get owner cluster))
+            (is-some (index-of current-permissions tx-sender))
+        ) ERR-NOT-AUTHORIZED)
+        (map-set device-clusters cluster-id (merge cluster {active: (not (get active cluster))}))
+        (ok true)
+    )
+)
+
+(define-public (grant-cluster-access (cluster-id uint) (user principal))
+    (let ((cluster (unwrap! (map-get? device-clusters cluster-id) ERR-CLUSTER-NOT-FOUND))
+          (current-permissions (default-to (list) (map-get? cluster-permissions cluster-id))))
+        (asserts! (is-eq tx-sender (get owner cluster)) ERR-NOT-AUTHORIZED)
+        (map-set cluster-permissions cluster-id (unwrap! (as-max-len? (append current-permissions user) u10) ERR-NOT-AUTHORIZED))
+        (ok true)
+    )
+)
+
+(define-public (revoke-cluster-access (cluster-id uint))
+    (let ((cluster (unwrap! (map-get? device-clusters cluster-id) ERR-CLUSTER-NOT-FOUND)))
+        (asserts! (is-eq tx-sender (get owner cluster)) ERR-NOT-AUTHORIZED)
+        (map-delete cluster-permissions cluster-id)
+        (ok true)
+    )
+)
+
+(define-public (update-cluster-energy-usage (cluster-id uint) (usage uint))
+    (let ((cluster (unwrap! (map-get? device-clusters cluster-id) ERR-CLUSTER-NOT-FOUND))
+          (current-permissions (default-to (list) (map-get? cluster-permissions cluster-id))))
+        (asserts! (or 
+            (is-eq tx-sender (get owner cluster))
+            (is-some (index-of current-permissions tx-sender))
+        ) ERR-NOT-AUTHORIZED)
+        (map-set device-clusters cluster-id (merge cluster {total-energy-usage: (+ (get total-energy-usage cluster) usage)}))
+        (let ((energy-cost (* usage (var-get energy-price-per-unit)))
+              (current-bill (default-to u0 (map-get? energy-bills (get owner cluster)))))
+            (map-set energy-bills (get owner cluster) (+ current-bill energy-cost))
+            (ok true)
+        )
+    )
+)
 
 (define-read-only (get-device-info (device-id uint))
     (map-get? devices device-id)
@@ -222,4 +325,16 @@
 
 (define-read-only (get-energy-price)
     (var-get energy-price-per-unit)
+)
+
+(define-read-only (get-cluster-info (cluster-id uint))
+    (map-get? device-clusters cluster-id)
+)
+
+(define-read-only (get-cluster-permissions (cluster-id uint))
+    (map-get? cluster-permissions cluster-id)
+)
+
+(define-read-only (is-device-in-cluster (cluster-id uint) (device-id uint))
+    (map-get? cluster-devices {cluster-id: cluster-id, device-id: device-id})
 )
