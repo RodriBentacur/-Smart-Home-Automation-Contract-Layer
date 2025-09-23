@@ -6,6 +6,7 @@
 (define-data-var next-rule-id uint u1)
 (define-data-var next-proposal-id uint u1)
 (define-data-var next-cluster-id uint u1)
+(define-data-var next-maintenance-id uint u1)
 
 (define-map devices uint {
     owner: principal,
@@ -52,6 +53,14 @@
 (define-map cluster-devices {cluster-id: uint, device-id: uint} bool)
 (define-map cluster-permissions uint (list 10 principal))
 
+(define-map device-maintenance uint {
+    device-id: uint,
+    maintenance-type: (string-ascii 50),
+    scheduled-date: uint,
+    completed: bool,
+    notes: (string-ascii 200)
+})
+
 (define-constant ERR-NOT-AUTHORIZED (err u1001))
 (define-constant ERR-DEVICE-NOT-FOUND (err u1002))
 (define-constant ERR-INSUFFICIENT-BALANCE (err u1003))
@@ -61,6 +70,7 @@
 (define-constant ERR-CLUSTER-NOT-FOUND (err u1008))
 (define-constant ERR-DEVICE-ALREADY-IN-CLUSTER (err u1009))
 (define-constant ERR-DEVICE-NOT-IN-CLUSTER (err u1010))
+(define-constant ERR-MAINTENANCE-NOT-FOUND (err u1011))
 
 (define-public (register-device (device-type (string-ascii 50)) (location (string-ascii 100)))
     (let ((device-id (var-get next-device-id)))
@@ -337,4 +347,33 @@
 
 (define-read-only (is-device-in-cluster (cluster-id uint) (device-id uint))
     (map-get? cluster-devices {cluster-id: cluster-id, device-id: device-id})
+)
+
+(define-public (create-maintenance-schedule (device-id uint) (maintenance-type (string-ascii 50)) (scheduled-date uint) (notes (string-ascii 200)))
+    (let ((device (unwrap! (map-get? devices device-id) ERR-DEVICE-NOT-FOUND))
+          (maintenance-id (var-get next-maintenance-id)))
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (map-set device-maintenance maintenance-id {
+            device-id: device-id,
+            maintenance-type: maintenance-type,
+            scheduled-date: scheduled-date,
+            completed: false,
+            notes: notes
+        })
+        (var-set next-maintenance-id (+ maintenance-id u1))
+        (ok maintenance-id)
+    )
+)
+
+(define-public (complete-maintenance (maintenance-id uint))
+    (let ((maintenance (unwrap! (map-get? device-maintenance maintenance-id) ERR-MAINTENANCE-NOT-FOUND))
+          (device (unwrap! (map-get? devices (get device-id maintenance)) ERR-DEVICE-NOT-FOUND)))
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (map-set device-maintenance maintenance-id (merge maintenance {completed: true}))
+        (ok true)
+    )
+)
+
+(define-read-only (get-maintenance-info (maintenance-id uint))
+    (map-get? device-maintenance maintenance-id)
 )
