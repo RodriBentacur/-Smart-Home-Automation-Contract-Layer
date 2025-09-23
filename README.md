@@ -1,4 +1,4 @@
-> Decentralized IoT device management powered by Stacks blockchain and Clarity smart contracts
+Decentralized IoT device management powered by Stacks blockchain and Clarity smart contracts
 
 ## 🌟 Overview
 
@@ -200,3 +200,52 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 
 **Built with ❤️ on Stacks blockchain using Clarity smart contracts**
+
+## 🛠️ Device Maintenance Scheduling
+
+- Schedule and track maintenance tasks for devices
+- Mark maintenance as completed
+- Owner-only access for security
+
+### 🛠️ Create Maintenance Schedule
+
+```clarity
+(contract-call? .smart-home-automation create-maintenance-schedule u1 "cleaning" u1234567890 "Quarterly filter replacement")
+```
+
+### ✅ Complete Maintenance
+
+```clarity
+(contract-call? .smart-home-automation complete-maintenance u1)
+```
+
+### 🔍 Get Maintenance Information
+
+```clarity
+(contract-call? .smart-home-automation get-maintenance-info u1)
+```
+
+## 📋 Updated Contract Functions
+
+| Function | Description | Access |
+|----------|-------------|---------|
+| `register-device` | Register new IoT device | Public |
+| `transfer-device` | Transfer device ownership | Owner |
+| `grant-device-access` | Grant user access | Owner |
+| `update-energy-usage` | Log energy consumption | Owner/Authorized |
+| `pay-energy-bill` | Pay accumulated energy costs | Bill Owner |
+| `create-automation-rule` | Create device automation | Owner/Authorized |
+| `create-dao-proposal` | Submit governance proposal | Public |
+| `vote-on-proposal` | Vote on DAO proposals | Public |
+| `create-maintenance-schedule` | Schedule device maintenance | Owner |
+| `complete-maintenance` | Mark maintenance as completed | Owner |
+| `get-maintenance-info` | Retrieve maintenance details | Public |
+
+## 🔒 Updated Security Features
+
+- ✅ NFT-based ownership verification
+- ✅ Role-based permission system  
+- ✅ Secure STX payment integration
+- ✅ Time-locked proposal execution
+- ✅ Anti-double voting protection
+- ✅ Owner-only maintenance scheduling access
