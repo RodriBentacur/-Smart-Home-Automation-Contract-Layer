@@ -225,6 +225,36 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 (contract-call? .smart-home-automation get-maintenance-info u1)
 ```
 
+## 🛡️ Device Warranty Tracking
+
+- Register and track device warranties on-chain
+- Verify warranty status and expiration
+- Claim warranties securely through smart contract
+
+### 🛡️ Register Device Warranty
+
+```clarity
+(contract-call? .smart-home-automation register-device-warranty u1 "Manufacturer Inc" u1234567890 u1293840000 "full-coverage")
+```
+
+### 📋 Claim Warranty
+
+```clarity
+(contract-call? .smart-home-automation claim-warranty u1)
+```
+
+### 🔍 Get Warranty Information
+
+```clarity
+(contract-call? .smart-home-automation get-warranty-info u1)
+```
+
+### ✅ Check Warranty Status
+
+```clarity
+(contract-call? .smart-home-automation is-warranty-active u1)
+```
+
 ## 📋 Updated Contract Functions
 
 | Function | Description | Access |
@@ -240,12 +270,17 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 | `create-maintenance-schedule` | Schedule device maintenance | Owner |
 | `complete-maintenance` | Mark maintenance as completed | Owner |
 | `get-maintenance-info` | Retrieve maintenance details | Public |
+| `register-device-warranty` | Register device warranty | Owner |
+| `claim-warranty` | Claim active warranty | Owner |
+| `get-warranty-info` | Retrieve warranty details | Public |
+| `is-warranty-active` | Check warranty status | Public |
 
 ## 🔒 Updated Security Features
 
 - ✅ NFT-based ownership verification
-- ✅ Role-based permission system  
+- ✅ Role-based permission system
 - ✅ Secure STX payment integration
 - ✅ Time-locked proposal execution
 - ✅ Anti-double voting protection
 - ✅ Owner-only maintenance scheduling access
+- ✅ Owner-only warranty registration and claims

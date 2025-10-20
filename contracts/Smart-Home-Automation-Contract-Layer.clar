@@ -7,6 +7,7 @@
 (define-data-var next-proposal-id uint u1)
 (define-data-var next-cluster-id uint u1)
 (define-data-var next-maintenance-id uint u1)
+(define-data-var next-warranty-id uint u1)
 
 (define-map devices uint {
     owner: principal,
@@ -61,6 +62,15 @@
     notes: (string-ascii 200)
 })
 
+(define-map device-warranties uint {
+    device-id: uint,
+    warranty-provider: (string-ascii 50),
+    start-date: uint,
+    end-date: uint,
+    coverage-type: (string-ascii 50),
+    active: bool
+})
+
 (define-constant ERR-NOT-AUTHORIZED (err u1001))
 (define-constant ERR-DEVICE-NOT-FOUND (err u1002))
 (define-constant ERR-INSUFFICIENT-BALANCE (err u1003))
@@ -71,6 +81,8 @@
 (define-constant ERR-DEVICE-ALREADY-IN-CLUSTER (err u1009))
 (define-constant ERR-DEVICE-NOT-IN-CLUSTER (err u1010))
 (define-constant ERR-MAINTENANCE-NOT-FOUND (err u1011))
+(define-constant ERR-WARRANTY-NOT-FOUND (err u1012))
+(define-constant ERR-WARRANTY-EXPIRED (err u1013))
 
 (define-public (register-device (device-type (string-ascii 50)) (location (string-ascii 100)))
     (let ((device-id (var-get next-device-id)))
@@ -376,4 +388,44 @@
 
 (define-read-only (get-maintenance-info (maintenance-id uint))
     (map-get? device-maintenance maintenance-id)
+)
+
+(define-public (register-device-warranty (device-id uint) (warranty-provider (string-ascii 50)) (start-date uint) (end-date uint) (coverage-type (string-ascii 50)))
+    (let ((device (unwrap! (map-get? devices device-id) ERR-DEVICE-NOT-FOUND))
+          (warranty-id (var-get next-warranty-id)))
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (asserts! (> end-date start-date) ERR-NOT-AUTHORIZED)
+        (map-set device-warranties warranty-id {
+            device-id: device-id,
+            warranty-provider: warranty-provider,
+            start-date: start-date,
+            end-date: end-date,
+            coverage-type: coverage-type,
+            active: true
+        })
+        (var-set next-warranty-id (+ warranty-id u1))
+        (ok warranty-id)
+    )
+)
+
+(define-public (claim-warranty (warranty-id uint))
+    (let ((warranty (unwrap! (map-get? device-warranties warranty-id) ERR-WARRANTY-NOT-FOUND))
+          (device (unwrap! (map-get? devices (get device-id warranty)) ERR-DEVICE-NOT-FOUND)))
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (asserts! (get active warranty) ERR-NOT-AUTHORIZED)
+        (asserts! (> (get end-date warranty) burn-block-height) ERR-WARRANTY-EXPIRED)
+        (map-set device-warranties warranty-id (merge warranty {active: false}))
+        (ok true)
+    )
+)
+
+(define-read-only (get-warranty-info (warranty-id uint))
+    (map-get? device-warranties warranty-id)
+)
+
+(define-read-only (is-warranty-active (warranty-id uint))
+    (match (map-get? device-warranties warranty-id)
+        warranty (and (get active warranty) (> (get end-date warranty) burn-block-height))
+        false
+    )
 )
