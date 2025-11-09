@@ -8,6 +8,7 @@
 (define-data-var next-cluster-id uint u1)
 (define-data-var next-maintenance-id uint u1)
 (define-data-var next-warranty-id uint u1)
+(define-data-var next-firmware-id uint u1)
 
 (define-map devices uint {
     owner: principal,
@@ -71,6 +72,15 @@
     active: bool
 })
 
+(define-map device-firmware-updates uint {
+    device-id: uint,
+    version: (string-ascii 20),
+    release-date: uint,
+    changelog: (string-ascii 200),
+    approved: bool,
+    applied: bool
+})
+
 (define-constant ERR-NOT-AUTHORIZED (err u1001))
 (define-constant ERR-DEVICE-NOT-FOUND (err u1002))
 (define-constant ERR-INSUFFICIENT-BALANCE (err u1003))
@@ -83,6 +93,8 @@
 (define-constant ERR-MAINTENANCE-NOT-FOUND (err u1011))
 (define-constant ERR-WARRANTY-NOT-FOUND (err u1012))
 (define-constant ERR-WARRANTY-EXPIRED (err u1013))
+(define-constant ERR-FIRMWARE-NOT-FOUND (err u1014))
+(define-constant ERR-FIRMWARE-NOT-APPROVED (err u1015))
 
 (define-public (register-device (device-type (string-ascii 50)) (location (string-ascii 100)))
     (let ((device-id (var-get next-device-id)))
@@ -428,4 +440,45 @@
         warranty (and (get active warranty) (> (get end-date warranty) burn-block-height))
         false
     )
+)
+
+(define-public (propose-firmware-update (device-id uint) (version (string-ascii 20)) (changelog (string-ascii 200)))
+    (let ((device (unwrap! (map-get? devices device-id) ERR-DEVICE-NOT-FOUND))
+          (firmware-id (var-get next-firmware-id)))
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (map-set device-firmware-updates firmware-id {
+            device-id: device-id,
+            version: version,
+            release-date: burn-block-height,
+            changelog: changelog,
+            approved: false,
+            applied: false
+        })
+        (var-set next-firmware-id (+ firmware-id u1))
+        (ok firmware-id)
+    )
+)
+
+(define-public (approve-firmware-update (firmware-id uint))
+    (let ((firmware (unwrap! (map-get? device-firmware-updates firmware-id) ERR-FIRMWARE-NOT-FOUND))
+          (device (unwrap! (map-get? devices (get device-id firmware)) ERR-DEVICE-NOT-FOUND)))
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (map-set device-firmware-updates firmware-id (merge firmware {approved: true}))
+        (ok true)
+    )
+)
+
+(define-public (apply-firmware-update (firmware-id uint))
+    (let ((firmware (unwrap! (map-get? device-firmware-updates firmware-id) ERR-FIRMWARE-NOT-FOUND))
+          (device (unwrap! (map-get? devices (get device-id firmware)) ERR-DEVICE-NOT-FOUND)))
+        (asserts! (is-eq tx-sender (get owner device)) ERR-NOT-AUTHORIZED)
+        (asserts! (get approved firmware) ERR-FIRMWARE-NOT-APPROVED)
+        (asserts! (not (get applied firmware)) ERR-NOT-AUTHORIZED)
+        (map-set device-firmware-updates firmware-id (merge firmware {applied: true}))
+        (ok true)
+    )
+)
+
+(define-read-only (get-firmware-update-info (firmware-id uint))
+    (map-get? device-firmware-updates firmware-id)
 )

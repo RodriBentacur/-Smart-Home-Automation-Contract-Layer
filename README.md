@@ -255,6 +255,36 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 (contract-call? .smart-home-automation is-warranty-active u1)
 ```
 
+## 🔄 Device Firmware Update Tracking
+
+- Propose, approve, and track firmware updates for devices
+- Maintain version history and changelogs on-chain
+- Owner-controlled update lifecycle for security
+
+### 🔄 Propose Firmware Update
+
+```clarity
+(contract-call? .smart-home-automation propose-firmware-update u1 "v2.1.0" "Security patches and performance improvements")
+```
+
+### ✅ Approve Firmware Update
+
+```clarity
+(contract-call? .smart-home-automation approve-firmware-update u1)
+```
+
+### 📦 Apply Firmware Update
+
+```clarity
+(contract-call? .smart-home-automation apply-firmware-update u1)
+```
+
+### 🔍 Get Firmware Update Information
+
+```clarity
+(contract-call? .smart-home-automation get-firmware-update-info u1)
+```
+
 ## 📋 Updated Contract Functions
 
 | Function | Description | Access |
@@ -274,6 +304,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 | `claim-warranty` | Claim active warranty | Owner |
 | `get-warranty-info` | Retrieve warranty details | Public |
 | `is-warranty-active` | Check warranty status | Public |
+| `propose-firmware-update` | Propose firmware update | Owner |
+| `approve-firmware-update` | Approve firmware update | Owner |
+| `apply-firmware-update` | Apply approved firmware update | Owner |
+| `get-firmware-update-info` | Retrieve firmware update details | Public |
 
 ## 🔒 Updated Security Features
 
@@ -284,3 +318,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - ✅ Anti-double voting protection
 - ✅ Owner-only maintenance scheduling access
 - ✅ Owner-only warranty registration and claims
+- ✅ Owner-controlled firmware update lifecycle
